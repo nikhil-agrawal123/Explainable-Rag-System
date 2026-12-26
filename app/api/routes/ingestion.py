@@ -14,6 +14,18 @@ logger = logging.getLogger(__name__)
 router = APIRouter(tags=["Ingestion"])
 
 
+def _upload_path(user_id: str, filename: str) -> str:
+    user_dir = os.path.join(settings.UPLOAD_DIR, user_id)
+    os.makedirs(user_dir, exist_ok=True)
+    # The client chooses the filename, so keep only its last part.
+    return os.path.join(user_dir, os.path.basename(filename))
+
+
+def _save_upload(file: UploadFile, path: str) -> None:
+    with open(path, "wb") as buffer:
+        shutil.copyfileobj(file.file, buffer)
+
+
 @router.post("/ingest_pdf/", summary="Upload and Process Multiple PDFs")
 async def ingest_documents(
     files: List[UploadFile] = File(...),
@@ -22,8 +34,6 @@ async def ingest_documents(
     pipeline = IngestionPipeline()
     results = []
     user_id = current_user.user_id
-    user_upload_dir = os.path.join(settings.UPLOAD_DIR, user_id)
-    os.makedirs(user_upload_dir, exist_ok=True)
 
     logger.info("Received %d files for ingestion (user=%s).", len(files), user_id)
 
@@ -32,10 +42,9 @@ async def ingest_documents(
             results.append({"file": file.filename, "status": "skipped", "reason": "Not a PDF"})
             continue
 
-        temp_path = os.path.join(user_upload_dir, file.filename)
+        temp_path = _upload_path(user_id, file.filename)
         try:
-            with open(temp_path, "wb") as buffer:
-                shutil.copyfileobj(file.file, buffer)
+            _save_upload(file, temp_path)
 
             process_stats = await pipeline.process_document(temp_path, user_id=user_id)
 
@@ -69,13 +78,10 @@ async def ingest_audio(
         return {"file": file.filename, "status": "skipped", "reason": "Unsupported audio format"}
 
     user_id = current_user.user_id
-    user_upload_dir = os.path.join(settings.UPLOAD_DIR, user_id)
-    os.makedirs(user_upload_dir, exist_ok=True)
-    temp_path = os.path.join(user_upload_dir, file.filename)
+    temp_path = _upload_path(user_id, file.filename)
 
     try:
-        with open(temp_path, "wb") as buffer:
-            shutil.copyfileobj(file.file, buffer)
+        _save_upload(file, temp_path)
 
         audio_ingestion = IngestionPipeline()
         transcript = audio_ingestion.transcribe_audio(temp_path, user_id=user_id)
