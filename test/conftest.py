@@ -8,9 +8,6 @@ application logic while remaining fast and offline.
 import pytest
 from unittest.mock import patch, MagicMock, AsyncMock
 from fastapi.testclient import TestClient
-import socket
-from urllib.parse import urlparse
-import pytest
 
 
 # ---------------------------------------------------------------------------
@@ -158,25 +155,6 @@ def test_client():
 
         client = TestClient(app)
         yield client
-
-
-@pytest.fixture(scope="session")
-def is_llm_online():
-    """Return True if the configured OLLAMA_HOST is reachable via TCP."""
-    from app.core.config import settings
-
-    host = settings.OLLAMA_HOST
-    if not host:
-        return False
-
-    try:
-        parsed = urlparse(host)
-        hostname = parsed.hostname or parsed.path
-        port = parsed.port or 11434
-        with socket.create_connection((hostname, port), timeout=2):
-            return True
-    except Exception:
-        return False
 
 
 # ---------------------------------------------------------------------------
