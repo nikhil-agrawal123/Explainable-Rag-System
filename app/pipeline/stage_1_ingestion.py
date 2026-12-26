@@ -24,6 +24,15 @@ def _reject_if_extraction_failed(metas: list[dict], doc_id: str) -> None:
         )
 
 
+def _storage_args(records: list[ChunkRecord]) -> dict:
+    """Arguments for a Chroma add/upsert call."""
+    return {
+        "ids": [r.chunk_id for r in records],
+        "documents": [r.text for r in records],
+        "metadatas": [r.to_persistence_payload() for r in records],
+    }
+
+
 class IngestionPipeline:
     def __init__(self):
         self.db_collection = ChromaClient.get_collection()
@@ -76,14 +85,14 @@ class IngestionPipeline:
             raise ValueError("No chunks could be generated from PDF content.")
 
         def _build_records():
-            ids, docs, metas = [], [], []
+            records = []
             for index, chunk in enumerate(text_chunks):
                 chunk_text = (chunk.page_content or "").strip()
                 if not chunk_text:
                     continue
 
                 chunk_id = f"{doc_id}_CH{index}"
-                record = ChunkRecord(
+                records.append(ChunkRecord(
                     chunk_id=chunk_id,
                     document_id=doc_id,
                     text=chunk_text,
@@ -93,31 +102,23 @@ class IngestionPipeline:
                     end_time=None,
                     page_number=chunk.metadata.get("page", 0),
                     metadata=self.metadata_extractor.extract_metadata(chunk_text),
-                )
-                ids.append(record.chunk_id)
-                docs.append(record.text)
-                metas.append(record.to_persistence_payload())
-            return ids, docs, metas
+                ))
+            return records
 
         logger.info("Extracting metadata for %d chunks of %s...", len(text_chunks), doc_id)
-        ids_to_save, docs_to_save, metas_to_save = await loop.run_in_executor(None, _build_records)
+        records = await loop.run_in_executor(None, _build_records)
 
-        if not ids_to_save:
+        if not records:
             raise ValueError("PDF parsed, but produced only empty chunks.")
 
-        _reject_if_extraction_failed(metas_to_save, doc_id)
+        storage_args = _storage_args(records)
+        _reject_if_extraction_failed(storage_args["metadatas"], doc_id)
 
         # Upsert instead of add — safe for re-ingestion
-        await loop.run_in_executor(
-            None,
-            partial(self.db_collection.upsert,
-                    ids=ids_to_save,
-                    documents=docs_to_save,
-                    metadatas=metas_to_save)
-        )
+        await loop.run_in_executor(None, partial(self.db_collection.upsert, **storage_args))
 
-        logger.info("Saved %d chunks for %s.", len(ids_to_save), doc_id)
-        return {"status": "success", "doc_id": doc_id, "chunks": len(ids_to_save)}
+        logger.info("Saved %d chunks for %s.", len(records), doc_id)
+        return {"status": "success", "doc_id": doc_id, "chunks": len(records)}
 
     @traceable(name="Process Audio file", run_type="tool")
     def transcribe_audio(self, file_path: str, user_id: str = "") -> dict:
@@ -126,16 +127,14 @@ class IngestionPipeline:
         file_name = os.path.basename(file_path)
         doc_id = self._safe_doc_id(file_name)
 
-        ids_to_save = []
-        docs_to_save = []
-        metas_to_save = []
+        records = []
 
         for seg in results.get("segments", []):
             text = (seg.get("text") or "").strip()
             if not text:
                 continue
 
-            record = ChunkRecord(
+            records.append(ChunkRecord(
                 chunk_id=f"{doc_id}_CH{seg['id']}",
                 document_id=doc_id,
                 text=text,
@@ -145,23 +144,16 @@ class IngestionPipeline:
                 start_time=float(seg["start"]),
                 end_time=float(seg["end"]),
                 metadata=self.metadata_extractor.extract_metadata(text),
-            )
+            ))
 
-            ids_to_save.append(record.chunk_id)
-            docs_to_save.append(record.text)
-            metas_to_save.append(record.to_persistence_payload())
-
-        if ids_to_save:
-            _reject_if_extraction_failed(metas_to_save, doc_id)
-            self.db_collection.add(
-                ids=ids_to_save,
-                documents=docs_to_save,
-                metadatas=metas_to_save
-            )
-            logger.info("Saved %d chunks to persistent storage.", len(ids_to_save))
+        if records:
+            storage_args = _storage_args(records)
+            _reject_if_extraction_failed(storage_args["metadatas"], doc_id)
+            self.db_collection.add(**storage_args)
+            logger.info("Saved %d chunks to persistent storage.", len(records))
 
         return {
             "status": "success",
             "doc_id": doc_id,
-            "chunks": len(ids_to_save)
+            "chunks": len(records)
         }

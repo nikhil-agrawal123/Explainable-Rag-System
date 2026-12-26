@@ -4,9 +4,7 @@ from fastapi import APIRouter, Depends
 
 from app.api.auth import AuthenticatedUser, get_current_user
 from app.core.config import settings
-from app.pipeline.stage_2_decomposition import QueryDecompositionPipeline
-from app.pipeline.stage_3_retrieval import MultiQueryRetrievalPipeline
-from app.pipeline.stage_4_local_graph import KnowledgeGraphBuilder
+from app.pipeline.query_pipeline import build_query_graph, retrieve_context
 from app.pipeline.stage_5_generation import GenerationEngine
 from app.pipeline.stage_6_scoring import TrustScorer
 from app.utils.visualizer import GraphVisualizer
@@ -24,13 +22,10 @@ async def query_rag(
     current_user: AuthenticatedUser = Depends(get_current_user),
 ):
     try:
-        if not query or len(query.strip()) == 0:
+        if not query.strip():
             return {"error": "Query cannot be empty."}
 
-        retrieval_pipeline = MultiQueryRetrievalPipeline()
-        decomposition_pipeline = QueryDecompositionPipeline()
-        sub_queries = decomposition_pipeline.decompose_query(query)
-        chunks = retrieval_pipeline.retrieve_documents(sub_queries, k_per_query=5, user_id=current_user.user_id)
+        sub_queries, chunks = retrieve_context(query, current_user.user_id)
         return {
             "original_query": query,
             "sub_queries": sub_queries,
@@ -47,14 +42,8 @@ async def visualize_graph(
     query: str,
     current_user: AuthenticatedUser = Depends(get_current_user),
 ):
-    retrieval_pipeline = MultiQueryRetrievalPipeline()
-    graph_builder = KnowledgeGraphBuilder()
-    decomposition_pipeline = QueryDecompositionPipeline()
-    sub_queries = decomposition_pipeline.decompose_query(query)
-    chunks = retrieval_pipeline.retrieve_hybrid(sub_queries, k_per_query=5, user_id=current_user.user_id)
-
-    graph_builder.build_graph(chunks)
-    graph_builder.prune_graph(min_edge_weight=1)
+    _, chunks = retrieve_context(query, current_user.user_id, hybrid=True)
+    graph_builder = build_query_graph(chunks)
     viz = GraphVisualizer(graph_builder.graph)
 
     vd = _viz_dir(current_user.user_id)
@@ -79,22 +68,15 @@ async def full_pipeline(
     current_user: AuthenticatedUser = Depends(get_current_user),
 ):
     try:
-        if not query or len(query.strip()) == 0:
+        if not query.strip():
             return {"error": "Query cannot be empty."}
 
-        decomposition_pipeline = QueryDecompositionPipeline()
-        retrieval_pipeline = MultiQueryRetrievalPipeline()
-        graph_builder = KnowledgeGraphBuilder()
-        generation_engine = GenerationEngine()
-
-        sub_queries = decomposition_pipeline.decompose_query(query)
-
-        chunks = retrieval_pipeline.retrieve_documents(sub_queries, k_per_query=5, user_id=current_user.user_id)
+        sub_queries, chunks = retrieve_context(query, current_user.user_id)
         if not chunks:
             return {"error": "No relevant information found for the query."}
 
-        kg = graph_builder.build_graph(chunks)
-        graph_builder.prune_graph(min_edge_weight=1)
+        graph_builder = build_query_graph(chunks)
+        kg = graph_builder.graph
         graph_text = graph_builder.get_relational_context()
 
         vd = _viz_dir(current_user.user_id)
@@ -102,7 +84,7 @@ async def full_pipeline(
         path2d = viz.generate_2d_html(os.path.join(vd, "full_pipeline_graph_2d.html"))
         path3d = viz.generate_3d_html(os.path.join(vd, "full_pipeline_graph_3d.html"))
 
-        final_answer = generation_engine.generate_answer(query, chunks, graph_text)
+        final_answer = GenerationEngine().generate_answer(query, chunks, graph_text)
 
         return {
             "original_query": query,
@@ -129,15 +111,12 @@ async def score_trust(
     current_user: AuthenticatedUser = Depends(get_current_user),
 ):
     try:
-        if not query or len(query.strip()) == 0:
+        if not query.strip():
             return {"error": "Query cannot be empty."}
-        if not final_answer or len(final_answer.strip()) == 0:
+        if not final_answer.strip():
             return {"error": "Final answer cannot be empty."}
 
-        decomposition_pipeline = QueryDecompositionPipeline()
-        retrieval_pipeline = MultiQueryRetrievalPipeline()
-        sub_queries = decomposition_pipeline.decompose_query(query)
-        chunks = retrieval_pipeline.retrieve_documents(sub_queries, k_per_query=5, user_id=current_user.user_id)
+        _, chunks = retrieve_context(query, current_user.user_id)
 
         if not chunks:
             return {"error": "No relevant documents found to score trust."}

@@ -3,14 +3,14 @@ import sys
 from contextlib import asynccontextmanager
 import os
 from fastapi.responses import JSONResponse
-import socket
-from urllib.parse import urlparse
 
 from fastapi import FastAPI
 from fastapi.middleware.cors import CORSMiddleware
 from app.core.config import settings
 from app.api.endpoints import router as api_router
 from app.db.chroma_client import ChromaClient
+from app.pipeline.reranker import load_reranker
+from app.utils.llm import check_ollama
 
 logger = logging.getLogger(__name__)
 
@@ -24,6 +24,10 @@ async def lifespan(app: FastAPI):
         logger.info("   Storage: %s", settings.CHROMA_PERSIST_DIR)
     except Exception as e:
         logger.critical("Database not accessible. %s", e)
+    try:
+        load_reranker()
+    except Exception as e:
+        logger.critical("Reranker failed to load. %s", e)
     yield
     # ── Shutdown (add cleanup here if needed) ──
 
@@ -60,10 +64,8 @@ def health_ready():
         healthy = False
     # 2. Ollama host reachable
     try:
-        host = settings.OLLAMA_HOST
-        parsed = urlparse(host)
-        with socket.create_connection((parsed.hostname, parsed.port or 11434), timeout=3):
-            statuses["ollama"] = "ok"
+        check_ollama()
+        statuses["ollama"] = "ok"
     except Exception as e:
         statuses["ollama"] = str(e)
         healthy = False

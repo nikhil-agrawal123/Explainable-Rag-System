@@ -1,6 +1,8 @@
 import json
 import logging
+import socket
 from typing import Any, List
+from urllib.parse import urlparse
 
 from langsmith import traceable
 from langchain_ollama import ChatOllama
@@ -23,8 +25,16 @@ def get_llm():
             model=settings.OLLAMA_DOMAIN_MODEL,
             base_url=settings.OLLAMA_HOST,
             temperature=0.0,
+            reasoning=False, 
         )
     return _llm
+
+
+def check_ollama(timeout: float = 3) -> None:
+    """Raise if the configured Ollama host does not accept connections."""
+    parsed = urlparse(settings.OLLAMA_HOST)
+    with socket.create_connection((parsed.hostname or parsed.path, parsed.port or 11434), timeout=timeout):
+        pass
 
 
 def _extract_json_payload(raw_content: Any) -> str:
@@ -43,6 +53,20 @@ def _extract_json_payload(raw_content: Any) -> str:
             response = response[4:].strip()
 
     return response.strip()
+
+
+def _ask_llm(system_prompt: str, text: str) -> str:
+    ai_msg = get_llm().invoke([
+        ChatMessage(role="assistant", content=system_prompt),
+        HumanMessage(content=text),
+    ])
+    logger.debug("LLM response: %s", ai_msg.content)
+    return ai_msg.content or ""
+
+
+def _ask_llm_for_json_list(system_prompt: str, text: str) -> list:
+    payload = _extract_json_payload(_ask_llm(system_prompt, text))
+    return json.loads(payload) if payload else []
 
 
 @traceable(name="LLM Invocation", run_type="llm")
@@ -74,14 +98,8 @@ def domain_classification(text: str = None) -> List[str]:
         return []
 
     try:
-        messages = [
-            ChatMessage(role="assistant", content=system_prompt),
-            HumanMessage(content = text)
-        ]
-
-        ai_msg = get_llm().invoke(messages)
-        logger.debug("LLM domain response: %s", ai_msg.content)
-        return ai_msg.content.split(",") if ai_msg.content else []
+        response = _ask_llm(system_prompt, text)
+        return response.split(",") if response else []
     except Exception as e:
         logger.error("Error during LLM invocation: %s", e)
         return []
@@ -106,17 +124,7 @@ def extract_entities(text: str):
         return []
 
     try:
-        messages = [
-            ChatMessage(role="assistant", content=system_prompt),
-            HumanMessage(content=f"Extract entities from:\n{text}")
-        ]
-
-        ai_msg = get_llm().invoke(messages)
-        response = _extract_json_payload(getattr(ai_msg, "content", ""))
-        if not response:
-            return []
-
-        entities = json.loads(response)
+        entities = _ask_llm_for_json_list(system_prompt, f"Extract entities from:\n{text}")
         
         # Validate structure: list of strings
         valid_entities = []
@@ -255,18 +263,7 @@ def extract_relations(text: str) -> List[List[str]]:
         return []
 
     try:
-        messages = [
-            ChatMessage(role="assistant", content=system_prompt),
-            HumanMessage(content=f"Extract relations from:\n{text}")
-        ]
-
-        ai_msg = get_llm().invoke(messages)
-        logger.debug("LLM relation response: %s", ai_msg.content)
-        response = _extract_json_payload(getattr(ai_msg, "content", ""))
-        if not response:
-            return []
-
-        relations = json.loads(response)
+        relations = _ask_llm_for_json_list(system_prompt, f"Extract relations from:\n{text}")
         
         # Validate structure: list of [subject, predicate, object]
         valid_relations = []

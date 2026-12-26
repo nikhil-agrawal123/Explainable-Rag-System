@@ -9,7 +9,7 @@ router = APIRouter(tags=["LLM Tools"])
 @router.post("/extract_entities/", summary="Extract Entities from Text Snippet")
 async def extract_entities_endpoint(text: str):
     try:
-        if not text or len(text.strip()) == 0:
+        if not text.strip():
             return {"error": "Input text cannot be empty."}
 
         entities = extract_entities(text)
@@ -27,7 +27,7 @@ async def extract_entities_endpoint(text: str):
 @router.post("/extract_relations/", summary="Extract Relations from Text Snippet")
 async def extract_relations_endpoint(text: str):
     try:
-        if not text or len(text.strip()) == 0:
+        if not text.strip():
             return {"error": "Input text cannot be empty."}
 
         relations = extract_relations(text)
@@ -45,7 +45,7 @@ async def extract_relations_endpoint(text: str):
 @router.post("/query_decomposition/", summary="Decompose User Query")
 async def query_decomposition(query: str):
     try:
-        if not query or len(query.strip()) == 0:
+        if not query.strip():
             return {"error": "Query cannot be empty."}
 
         decomposition_pipeline = QueryDecompositionPipeline()
