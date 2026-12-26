@@ -10,11 +10,13 @@ from langsmith import traceable
 
 logger = logging.getLogger(__name__)
 
-class TrustScorer:
-    def __init__(self):
-        # Regex to find patterns like [DataForge_CH5] or [Doc_Name_CH12]
-        self.citation_pattern = r"\[(.*?)\]"
+def extract_citations(answer: str) -> List[str]:
+    parts = [p for group in re.findall(r"\[(.*?)\]", answer) for p in re.split(r"[,;]", group)]
+    ids = [re.sub(r"^\s*ref:", "", p, flags=re.IGNORECASE).strip() for p in parts]
+    return [i for i in ids if i]
 
+
+class TrustScorer:
     @traceable(name="Stage6_TrustScoring", run_type="tool")
     def calculate_scores(self, retrieved_chunks: List[ChunkRecord], final_answer: str) -> Dict:
         """
@@ -26,7 +28,7 @@ class TrustScorer:
         valid_chunk_map = {c.chunk_id: c.document_id for c in retrieved_chunks}
         
         # 2. Extract Citations from Answer
-        cited_ids = re.findall(self.citation_pattern, final_answer)
+        cited_ids = extract_citations(final_answer)
         
         # Filter: Only keep IDs that are actually in our retrieved set
         valid_citations = [cid for cid in cited_ids if cid in valid_chunk_map]

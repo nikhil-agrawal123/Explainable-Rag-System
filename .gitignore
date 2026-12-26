@@ -13,6 +13,9 @@ wheels/
 .vscode
 .claude
 
+# Logs
+logs/
+
 #data files
 chroma_persistent_storage/
 .sqlite3

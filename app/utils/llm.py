@@ -25,6 +25,7 @@ def get_llm():
             model=settings.OLLAMA_DOMAIN_MODEL,
             base_url=settings.OLLAMA_HOST,
             temperature=0.0,
+            reasoning=False, 
         )
     return _llm
 
