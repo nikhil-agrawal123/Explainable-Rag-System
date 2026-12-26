@@ -27,3 +27,7 @@ lib/
 # experimental files
 *.ipynb
 visualization/
+
+#benchmarking
+eval/
+test/test_benchmark_metrics.py

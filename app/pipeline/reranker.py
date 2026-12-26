@@ -1,7 +1,3 @@
-# Cross-encoder reranking (BAAI/bge-reranker-v2-m3)
-# - Scores (query, chunk) pairs, keeps the most relevant
-# - Loaded once at app startup via load_reranker()
-
 import logging
 from functools import lru_cache
 

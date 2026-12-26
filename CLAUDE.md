@@ -19,6 +19,12 @@ Whenever you change, test or investigate something in this project, log it in th
 - Mention every behaviour change.
 - Never log secrets, tokens or personal data.
 
+### Raw command output
+
+- A hook (`.claude/hooks/log_command.py`) adds every shell command and its output to `logs/YYYY-MM-DD-commands.log`. Do not write to that file by hand.
+- The hook cannot see output from a command that moved to the background. When it finishes, print its output file with a shell command so that it is logged.
+- Do not print secrets. The hook hides only `NAME_KEY=value` style values and JWTs.
+
 ## Code style
 
 - Put shared helpers in util files. Check for an existing function before writing a new one.
