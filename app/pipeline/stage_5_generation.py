@@ -25,7 +25,7 @@ class GenerationEngine:
             CORE INSTRUCTIONS:
             1. Answer the user's question using ONLY the provided Context and Knowledge Graph.
             2. CITATIONS ARE MANDATORY: Every claim you make must immediately be followed by its Source ID in square brackets. 
-               Example: "Bernoulli published Ars Conjectandi in 1713 [DataForge_CH5]."
+               Copy the Source ID exactly as it appears in brackets at the start of each text in the TEXT CONTEXT. Never invent, shorten or add a prefix to an ID.
             3. USE THE GRAPH: Use the provided relationships to connect concepts.
             4. If the context is empty or irrelevant, say "I cannot find evidence for that in the provided documents."
             

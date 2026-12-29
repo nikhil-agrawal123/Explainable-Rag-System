@@ -25,7 +25,8 @@ def get_llm():
             model=settings.OLLAMA_DOMAIN_MODEL,
             base_url=settings.OLLAMA_HOST,
             temperature=0.0,
-            reasoning=False, 
+            reasoning=False,
+            num_ctx=8192,  # answer prompts can exceed Ollama's 4096 default
         )
     return _llm
 
