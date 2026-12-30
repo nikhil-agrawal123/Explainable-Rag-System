@@ -22,7 +22,9 @@ chroma_persistent_storage/
 *.db
 data/
 *.html
+!frontend/index.html
 lib/
+node_modules/
 
 # experimental files
 *.ipynb

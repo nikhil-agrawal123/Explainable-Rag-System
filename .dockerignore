@@ -6,6 +6,7 @@ __pycache__/
 .git/
 .gitignore
 data/
+frontend/
 .vscode/
 .claude/
 graphify-out/

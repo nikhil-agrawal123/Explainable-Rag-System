@@ -96,6 +96,39 @@ uvicorn app.main:app --reload
 
 Access the interactive docs at `http://localhost:8000/docs`
 
+### 5) Run the web page
+
+Needs [Node.js](https://nodejs.org/) 22.18 or newer. With the API running, in a second terminal:
+
+```bash
+cd frontend
+npm install      # first time only
+npm run dev
+```
+
+Open `http://localhost:5173`. See [Frontend](#frontend) for more.
+
+---
+
+## Frontend
+
+`frontend/` is a separate Vite, React and TypeScript project. Python does not serve it, and the Docker image does not include it.
+
+- **Documents:** upload PDFs and see the ones already stored.
+- **Ask:** the answer has numbered citations. Click one to see its source text and the relations found in it. Clicking a line in the graph does the same.
+- **Citation check:** shows whether each citation points to retrieved text, not whether that text supports the claim.
+
+The sign-in is kept in the browser tab only and ends when the tab is closed.
+
+| Command (in `frontend/`) | What it does |
+|--------------------------|--------------|
+| `npm run dev` | Start the page on port 5173 and pass API calls on to `http://127.0.0.1:8000` |
+| `npm run build` | Check the types and build the page into `frontend/dist/` |
+| `npm run preview` | Serve that build on port 5173 |
+| `npm test` | Test the citation parsing |
+
+**API on another domain:** set `VITE_API_URL` when building, for example `https://api.example.com`. Locally, copy `frontend/.env.example` to `frontend/.env.local` and set it there. It is empty by default, which means the same address as the page. The value is part of the public page, so it must not be a secret. The API must also allow the page's address in `allow_origins` in `app/main.py`; today it allows only `http://localhost:8000` and `http://localhost:5173`.
+
 ---
 
 ## Docker
@@ -139,7 +172,7 @@ Tokens expire after `JWT_EXPIRY_MINUTES` (default 60). The client is responsible
 
 ## API Endpoints
 
-Inputs such as `query`, `text`, `email` and `password` are **query parameters**, not form or JSON fields. File uploads use multipart form data. Ingestion, LLM Tools and RAG endpoints all need a token.
+Signup and login take a **JSON body**. Other inputs, such as `query` and `text`, are **query parameters**. File uploads use multipart form data. Ingestion, LLM Tools and RAG endpoints all need a token.
 
 ### Auth
 | Method | Path | Description |
@@ -154,6 +187,7 @@ Inputs such as `query`, `text`, `email` and `password` are **query parameters**,
 |--------|------|-------------|
 | POST | `/api/v3/ingest_pdf/` | Upload and process one or more PDFs (form field `files`) |
 | POST | `/api/v3/ingest_audio/` | Transcribe and process one audio file: mp3, wav, m4a or flac (form field `file`) |
+| GET | `/api/v3/documents/` | List your stored documents and their number of chunks |
 
 ### LLM Tools
 | Method | Path | Description |
@@ -167,7 +201,7 @@ Inputs such as `query`, `text`, `email` and `password` are **query parameters**,
 |--------|------|-------------|
 | POST | `/api/v3/query/` | Decompose → retrieve → rerank, and return the chunks |
 | POST | `/api/v3/visualize_graph/` | Build the knowledge graph (hybrid retrieval) and save it as HTML |
-| POST | `/api/v3/full_pipeline/` | Decompose → retrieve → rerank → graph → generate |
+| POST | `/api/v3/full_pipeline/` | Decompose → retrieve → rerank → graph → generate, with a citation check (`trust_report`) |
 | POST | `/api/v3/score_trust/` | Score the citations in an answer (`query` and `final_answer`) |
 
 ### Health
@@ -212,6 +246,12 @@ Inputs such as `query`, `text`, `email` and `password` are **query parameters**,
 │   │   ├── llm.py               # LLM setup & extraction (domain, entities, relations)
 │   │   └── visualizer.py        # PyVis & Plotly graph HTML output
 │   └── main.py                  # FastAPI entry point
+├── frontend/                    # Web page (Vite, React, TypeScript)
+│   ├── src/
+│   │   ├── components/          # Screens and their parts
+│   │   └── utils/               # API calls, citation parsing, formatting
+│   ├── test/
+│   └── .env.example
 ├── data/
 │   ├── chroma_storage/          # Persistent vector DB (per-user scoped)
 │   ├── uploads/                 # Uploaded files (per-user subdirectories)
@@ -256,6 +296,8 @@ python -m pytest
 
 Most tests replace the LLM, embeddings and reranker with stand-ins, so they need no models. The app still needs the Supabase variables to be set. `test_llm_online.py` checks the server in `OLLAMA_HOST` and is skipped if that is not set.
 
+For the frontend, run `npm test` in `frontend/`.
+
 ---
 
 ## Troubleshooting
@@ -272,9 +314,9 @@ The LLM returned no entities or relations, so the document was not saved. Check 
 ### Token / Auth Issues
 ```bash
 # Get a new token
-curl -X POST http://localhost:8000/api/v3/login/ -G \
-  --data-urlencode "email=user@example.com" \
-  --data-urlencode "password=yourpass"
+curl -X POST http://localhost:8000/api/v3/login/ \
+  -H "Content-Type: application/json" \
+  -d '{"email": "user@example.com", "password": "yourpass"}'
 
 # Use it on protected routes
 curl -X POST http://localhost:8000/api/v3/query/ -G \
