@@ -50,12 +50,12 @@ class KnowledgeGraphBuilder:
     def get_relational_context(self) -> str:
         """
         Converts the graph into a text format the LLM can read (Triples).
-        Format: Subject --[predicate]--> Object (Source: DocID)
+        Format: (Subject) predicate (Object) [chunk ID]. Only IDs go in square brackets, because the answer cites them that way.
         """
         context_lines = []
         
         for u, v, data in self.graph.edges(data=True):
-            line = f"({u}) --[{data['relation']}]--> ({v}) [Ref: {data['chunk_id']}]"
+            line = f"({u}) {data['relation']} ({v}) [{data['chunk_id']}]"
             context_lines.append(line)
             
         return "\n".join(context_lines)

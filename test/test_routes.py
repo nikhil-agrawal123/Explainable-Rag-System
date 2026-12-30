@@ -1,9 +1,11 @@
 """RAG and upload routes end to end, with models and storage stubbed."""
+from types import SimpleNamespace
+
 import pytest
 from fastapi.testclient import TestClient
 
 from app.api.auth import AuthenticatedUser, get_current_user
-from app.api.routes import ingestion, rag
+from app.api.routes import auth, ingestion, rag
 from app.core.config import settings
 from app.main import app
 from app.pipeline import query_pipeline, stage_1_ingestion
@@ -18,7 +20,7 @@ class StubDecomposer:
 
 class StubGenerator:
     def generate_answer(self, query, chunks, graph_text):
-        assert "(A) --[rel]--> (B)" in graph_text
+        assert "(A) rel (B) [" in graph_text
         return f"Answer [{chunks[0].chunk_id}]"
 
 
@@ -47,6 +49,7 @@ def test_rag_routes(client):
     full = client.post("/api/v3/full_pipeline/", params=query).json()
     assert full["final_answer"] == "Answer [DOC_CH0]"
     assert full["knowledge_graph_stats"]["edges"] == 3
+    assert full["trust_report"]["trust_metrics"]["total_citations"] == 1
 
     trust = client.post("/api/v3/score_trust/", params=query | {"final_answer": "x [DOC_CH0]"}).json()
     assert trust["trust_report"]["verification_status"] == "HIGH"
@@ -96,3 +99,34 @@ def test_audio_segments_are_stored(monkeypatch):
     assert pipeline.transcribe_audio("talk.mp3", "u1")["chunks"] == 1
     assert (saved["ids"], saved["documents"]) == (["talk_CH0"], ["hello"])
     assert saved["metadatas"][0]["end_time"] == 1.5
+
+
+def test_login_reads_the_body_and_ignores_the_url(client, monkeypatch):
+    class Supabase:
+        class auth:
+            @staticmethod
+            def sign_in_with_password(credentials):
+                assert credentials == {"email": "a@example.com", "password": "pw"}
+                return SimpleNamespace(user=SimpleNamespace(id="u1"))
+
+    monkeypatch.setattr(auth, "supabase", Supabase)
+    credentials = {"email": "a@example.com", "password": "pw"}
+
+    assert client.post("/api/v3/login/", json=credentials).json()["access_token"]
+    assert client.post("/api/v3/login/", params=credentials).status_code == 422
+    assert client.post("/api/v3/signup", params=credentials | {"first_name": "A", "last_name": "B"}).status_code == 422
+
+
+def test_documents_lists_only_the_users_own(client, monkeypatch):
+    class Collection:
+        def get(self, where, include):
+            assert where == {"user_id": "u1"}
+            return {"metadatas": [{"document_id": "B", "source": "B.pdf"}, {"document_id": "A", "source": "A.pdf"},
+                                  {"document_id": "B", "source": "B.pdf"}]}
+
+    monkeypatch.setattr(ingestion.ChromaClient, "get_collection", lambda: Collection())
+
+    assert client.get("/api/v3/documents/").json() == {"documents": [
+        {"document_id": "A", "source": "A.pdf", "chunks": 1},
+        {"document_id": "B", "source": "B.pdf", "chunks": 2},
+    ]}

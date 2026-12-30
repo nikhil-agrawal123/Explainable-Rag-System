@@ -1,5 +1,6 @@
 import logging
 from functools import lru_cache
+from threading import Lock
 
 from langsmith import traceable
 
@@ -7,6 +8,8 @@ from app.core.config import settings
 from app.models.schemas import ChunkRecord
 
 logger = logging.getLogger(__name__)
+
+_lock = Lock()  # questions run in parallel threads, but share one tokenizer and model
 
 
 @lru_cache(maxsize=1)
@@ -25,8 +28,8 @@ def load_reranker():
 def rerank_scores(query: str, texts: list[str]) -> list[float]:
     import torch
 
-    tokenizer, model, device = load_reranker()
-    with torch.no_grad():
+    with _lock, torch.no_grad():
+        tokenizer, model, device = load_reranker()
         inputs = tokenizer([[query, t] for t in texts], padding=True, truncation=True,
                            return_tensors="pt", max_length=512).to(device)
         return model(**inputs, return_dict=True).logits.view(-1).float().tolist()

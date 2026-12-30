@@ -25,6 +25,6 @@ def load_questions(n: int) -> list[dict]:
     return questions
 
 
-def results_path(n: int) -> Path:
+def results_path(n: int, kind: str = "results") -> Path:
     # One file per size: a bigger n means a bigger corpus, so answers aren't interchangeable.
-    return ROOT / f"results_{n}.jsonl"
+    return ROOT / f"{kind}_{n}.jsonl"
