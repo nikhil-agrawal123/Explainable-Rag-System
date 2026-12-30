@@ -17,7 +17,7 @@ def _viz_dir(user_id: str) -> str:
 
 
 @router.post("/query/", summary="Process User Query through RAG Pipeline")
-async def query_rag(
+def query_rag(
     query: str,
     current_user: AuthenticatedUser = Depends(get_current_user),
 ):
@@ -38,7 +38,7 @@ async def query_rag(
 
 
 @router.post("/visualize_graph/", summary="Visualize Knowledge Graph")
-async def visualize_graph(
+def visualize_graph(
     query: str,
     current_user: AuthenticatedUser = Depends(get_current_user),
 ):
@@ -63,7 +63,7 @@ async def visualize_graph(
 
 
 @router.post("/full_pipeline/", summary="Run Full RAG Pipeline and Generate Answer")
-async def full_pipeline(
+def full_pipeline(
     query: str,
     current_user: AuthenticatedUser = Depends(get_current_user),
 ):
@@ -95,6 +95,7 @@ async def full_pipeline(
                 "edges": kg.number_of_edges(),
             },
             "final_answer": final_answer,
+            "trust_report": TrustScorer().calculate_scores(chunks, final_answer),
             "2d_graph_path": os.path.abspath(path2d),
             "3d_graph_path": os.path.abspath(path3d),
             "status": "success",
@@ -105,7 +106,7 @@ async def full_pipeline(
 
 
 @router.post("/score_trust/", summary="Calculate Trust Scores for Generated Answer")
-async def score_trust(
+def score_trust(
     query: str,
     final_answer: str,
     current_user: AuthenticatedUser = Depends(get_current_user),

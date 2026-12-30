@@ -29,7 +29,7 @@ An **explainable Retrieval-Augmented Generation (RAG)** pipeline designed to mov
 
 ## How It Works
 
-**Ingestion:** a PDF is split into chunks of up to 1,000 characters (100 overlap). For each chunk, the LLM extracts entities, relations and a domain, and the chunk is embedded and stored in ChromaDB. A document is rejected if no entities or relations could be extracted from any of its chunks. Audio is transcribed with Whisper and stored by segment, with timestamps.
+**Ingestion:** a PDF is split into chunks of up to 1,000 characters (100 overlap). If the first chunk is only a title, it is joined to the start of the next one. For each chunk, the LLM extracts entities, relations and a domain, and the chunk is embedded and stored in ChromaDB. A document is rejected if no entities or relations could be extracted from any of its chunks. Audio is transcribed with Whisper and stored by segment, with timestamps.
 
 **Answering a question** (`/full_pipeline/`):
 

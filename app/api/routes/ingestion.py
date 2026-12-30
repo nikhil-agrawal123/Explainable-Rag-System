@@ -1,12 +1,14 @@
 import logging
 import os
 import shutil
+from collections import Counter
 from typing import List
 
 from fastapi import APIRouter, Depends, File, UploadFile
 
 from app.api.auth import AuthenticatedUser, get_current_user
 from app.core.config import settings
+from app.db.chroma_client import ChromaClient
 from app.pipeline.stage_1_ingestion import IngestionPipeline
 
 logger = logging.getLogger(__name__)
@@ -24,6 +26,16 @@ def _upload_path(user_id: str, filename: str) -> str:
 def _save_upload(file: UploadFile, path: str) -> None:
     with open(path, "wb") as buffer:
         shutil.copyfileobj(file.file, buffer)
+
+
+@router.get("/documents/", summary="List the User's Stored Documents")
+def list_documents(current_user: AuthenticatedUser = Depends(get_current_user)):
+    stored = ChromaClient.get_collection().get(where={"user_id": current_user.user_id}, include=["metadatas"])
+    chunk_counts = Counter((m["document_id"], m["source"]) for m in stored["metadatas"])
+    return {"documents": [
+        {"document_id": document_id, "source": source, "chunks": count}
+        for (document_id, source), count in sorted(chunk_counts.items())
+    ]}
 
 
 @router.post("/ingest_pdf/", summary="Upload and Process Multiple PDFs")
@@ -70,7 +82,7 @@ async def ingest_documents(
 
 
 @router.post("/ingest_audio/", summary="Upload and Process Audio File")
-async def ingest_audio(
+def ingest_audio(
     file: UploadFile = File(...),
     current_user: AuthenticatedUser = Depends(get_current_user),
 ):

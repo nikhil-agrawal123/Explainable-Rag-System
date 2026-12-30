@@ -1,4 +1,4 @@
-from fastapi import APIRouter, Depends, Header, HTTPException, status
+from fastapi import APIRouter, Body, Depends, Header, HTTPException, status
 from app.api.auth import create_access_token, get_current_user
 from supabase import Client, create_client
 from dotenv import load_dotenv
@@ -12,10 +12,10 @@ supabase: Client = create_client(os.getenv("SUPABASE_URL"), os.getenv("SUPABASE_
 
 @router.post("/signup", summary="Sign up for an account (not implemented, placeholder)")
 def signup(
-    first_name: str,
-    last_name: str,
-    email: str,
-    password: str,
+    first_name: str = Body(),
+    last_name: str = Body(),
+    email: str = Body(),
+    password: str = Body(),
 ):
     if not first_name or not last_name or not email or not password:
         raise HTTPException(
@@ -49,8 +49,8 @@ def signup(
 
 @router.post("/login/", summary="Log in and receive an access token")
 def login(
-    email: str,
-    password: str
+    email: str = Body(),
+    password: str = Body(),
 ):
     
     if not email or not password:
